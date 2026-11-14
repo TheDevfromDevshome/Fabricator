@@ -393,6 +393,10 @@ onUnmounted(() => {
             </div>
           </dl>
 
+          <p v-if="bedrock.netherWarning" class="overview-page__conn-warning">
+            {{ bedrock.netherWarning }}
+          </p>
+
           <p class="overview-page__conn-note">
             <template v-if="playitLive">{{ $t('overview.noteWithTunnel') }}</template>
             <template v-else>{{ $t('overview.noteLocalOnly') }}</template>
@@ -750,6 +754,13 @@ onUnmounted(() => {
   margin: var(--space-3) 0 0;
   font-size: var(--text-xs);
   color: var(--text-disabled);
+  line-height: var(--leading-normal);
+}
+
+.overview-page__conn-warning {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--warning);
   line-height: var(--leading-normal);
 }
 

@@ -37,6 +37,24 @@ _ENABLE_VALUES: tuple[tuple[str, object, bool], ...] = (
     ("bedrock.signaling.mode", "nxs", False),
     ("bedrock.signaling.stun-discovery", False, False),
     ("bedrock.signaling.nxs.endpoint", "https://nethernet.playit.gg", False),
+    # playit's signaling service rate limits aggressively (HTTP 429) and Geyser
+    # does not recover from a rejected registration: after one 429 it logs
+    # "Could not register with the external signaling service" and stops
+    # trying, so NetherNet stays dead until the server is restarted. Connection
+    # checks are what make Geyser talk to it every few seconds; without them a
+    # healthy server sends almost no updates. Deregistering on shutdown keeps
+    # stale registrations from piling up and poisoning the next start.
+    ("advanced.nxs.connection-checks", False, False),
+    ("advanced.nxs.deregister-on-shutdown", True, False),
+    # Geyser's integrated pack is delivered over the Bedrock session itself.
+    # playit's NetherNet relay cannot carry that transfer: the client stops
+    # acknowledging part-way through and the session dies with
+    # "RTC_CLOSE_REASON_SCTP_TIMEOUT" ("Bedrock client timed out") before the
+    # player ever logs in. It is enabled by default in Geyser, so it has to be
+    # switched off for NetherNet to work through playit at all. Remote packs
+    # (gameplay.resource-pack-urls) are downloaded by the client over plain
+    # HTTP and are unaffected.
+    ("gameplay.enable-integrated-pack", False, False),
     ("java.auth-type", "floodgate", False),
 )
 
@@ -49,6 +67,9 @@ _DISABLE_VALUES: tuple[tuple[str, object, bool], ...] = (
     ("bedrock.clone-remote-port", False, False),
     ("bedrock.signaling.mode", "builtin", False),
     ("bedrock.signaling.nxs.token", "", True),
+    ("advanced.nxs.connection-checks", True, False),
+    ("advanced.nxs.deregister-on-shutdown", False, False),
+    ("gameplay.enable-integrated-pack", True, False),
 )
 
 _KEY_RE = re.compile(r"^([A-Za-z0-9_.-]+)\s*:(.*)$")

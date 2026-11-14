@@ -34,7 +34,7 @@ from backend.server.locks import get_server_lock
 from backend.server.registry import get_server_process_registry
 from backend.utils import platform as platform_utils
 
-from . import config_patch, geyser, playit_tunnel, progress
+from . import config_patch, geyser, playit_tunnel, progress, watchdog
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +174,7 @@ def get_state(server: dict) -> dict:
     error = entry.get("error") or server.get(ERROR_KEY)
     active = progress.is_active(server_id)
     running = _server_running(server_id)
+    nether = watchdog.snapshot(server_id)
 
     return {
         "server_id": server_id,
@@ -196,6 +197,11 @@ def get_state(server: dict) -> dict:
         "raknet_address": raknet,
         "addresses": bedrock_addresses(server),
         "server_running": running,
+        # Geyser's NXS client cannot recover from a rejected registration, so
+        # the watchdog restarts the server a few times. Surfacing its state lets
+        # the UI explain why NetherNet is unreachable while RakNet works.
+        "nether_status": nether.get("state") if nether else "unknown",
+        "nether_message": nether.get("message") if nether else "",
         "playit_status": playit_status,
         "playit_ready": playit_ready,
         "manageable": reason is None and not active and not running,
@@ -439,8 +445,18 @@ def _run_enable(
         progress.update(sid, phase="patching_config")
         # Geyser only re-registers with playit's signaling service when its
         # cached provider state is gone — otherwise it keeps announcing the
-        # address of a previous tunnel. Clear it while the server is stopped.
-        _clear_provider_state(plugins_dir)
+        # address of a previous tunnel. The state is keyed by endpoint, not by
+        # token, so a *new* tunnel still needs it cleared. When the token did
+        # not change we keep the cache: every fresh registration counts against
+        # playit's rate limit, and a 429 at startup makes Geyser give up on
+        # NetherNet for the whole run.
+        previous_token = None
+        if config_path.is_file():
+            previous_token = config_patch.read_value(
+                config_path, "bedrock.signaling.nxs.token"
+            )
+        if previous_token != str(nether["token"]):
+            _clear_provider_state(plugins_dir)
         config_patch.patch_geyser_config(
             config_path,
             token=str(nether["token"]),

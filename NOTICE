@@ -24,7 +24,10 @@ The fork tracks upstream `main` and adds:
         NetherNet and RakNet — through the playit.gg API, so Bedrock clients
         can join either way without port-forwarding,
       - patching of Geyser's config.yml (both transports, per-transport ports,
-        NetherNet signaling token, Floodgate auth),
+        NetherNet signaling token, Floodgate auth, integrated pack off because
+        playit's relay cannot carry the in-session pack transfer),
+      - a log watchdog that recognises a rejected NetherNet registration and
+        restarts the server a bounded number of times (backend/bedrock/watchdog.py),
       - panel UI to enable/disable crossplay and show both resulting addresses
         (frontend/src/views/server/*, frontend/src/stores/bedrock.js,
         frontend/src/api/bedrock.js).

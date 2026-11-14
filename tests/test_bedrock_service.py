@@ -596,6 +596,28 @@ def test_run_enable_clears_geyser_provider_state(monkeypatch, tmp_path):
     assert not state_dir.exists()
 
 
+def test_run_enable_keeps_provider_state_when_token_is_unchanged(monkeypatch, tmp_path):
+    """Re-registering on every enable burns playit's rate limit (429)."""
+    storage, _registry, plugins, config_path = _prepare_worker(monkeypatch, tmp_path)
+    config_path.write_text(
+        "bedrock:\n  signaling:\n    nxs:\n      token: 'tok'\n",
+        encoding="utf-8",
+    )
+    state_dir = plugins / "Geyser-Spigot" / "nethernet" / "provider-state"
+    state_dir.mkdir(parents=True)
+    (state_dir / "provider-state.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
+    monkeypatch.setattr(
+        service.playit_tunnel, "ensure_tunnels",
+        lambda secret, ports, names=None: _tunnels(),
+    )
+
+    service._run_enable("srv_1", dict(storage.record))
+
+    assert progress.get("srv_1")["phase"] == "done"
+    assert (state_dir / "provider-state.json").exists()
+
+
 def test_run_enable_tolerates_missing_provider_state(monkeypatch, tmp_path):
     storage, _registry, _plugins, _config_path = _prepare_worker(monkeypatch, tmp_path)
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)

@@ -57,6 +57,10 @@ def test_patch_writes_every_bedrock_value(tmp_path):
         == "https://nethernet.playit.gg"
     )
     assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == TOKEN
+    assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "false"
+    assert config_patch.read_value(path, "advanced.nxs.deregister-on-shutdown") == "true"
+    # The integrated pack hangs NetherNet sessions behind playit's relay.
+    assert config_patch.read_value(path, "gameplay.enable-integrated-pack") == "false"
     assert config_patch.read_value(path, "java.auth-type") == "floodgate"
 
 
@@ -139,6 +143,9 @@ def test_unpatch_restores_builtin_signaling(tmp_path):
     assert config_patch.read_value(path, "bedrock.webrtc-port") == "0"
     assert config_patch.read_value(path, "bedrock.signaling.mode") == "builtin"
     assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == ""
+    # Crossplay-off restores Geyser's defaults, including its integrated pack.
+    assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "true"
+    assert config_patch.read_value(path, "gameplay.enable-integrated-pack") == "true"
     # The allocated ports and endpoint are left in place: harmless with builtin
     # signaling and rewritten by the next enable.
     assert config_patch.read_value(path, "bedrock.port") == "19140"

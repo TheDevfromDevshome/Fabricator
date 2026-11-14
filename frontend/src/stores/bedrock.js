@@ -47,6 +47,17 @@ export const useBedrockStore = defineStore('bedrock', () => {
   )
   const reason = computed(() => snapshot.value?.reason ?? null)
   const reasonMessage = computed(() => snapshot.value?.reason_message ?? null)
+  // NetherNet registration health, tracked by the backend watchdog. Only the
+  // states that need the user's attention produce a message: playit's
+  // signaling service sometimes rate limits registration, which Geyser cannot
+  // recover from on its own.
+  const netherStatus = computed(() => snapshot.value?.nether_status ?? 'unknown')
+  const netherMessage = computed(() => snapshot.value?.nether_message || '')
+  const netherWarning = computed(() =>
+    ['retrying', 'unavailable'].includes(netherStatus.value)
+      ? netherMessage.value || null
+      : null
+  )
   const serverRunning = computed(() => snapshot.value?.server_running === true)
   const playitStatus = computed(() => snapshot.value?.playit_status ?? null)
   const playitReady = computed(() => snapshot.value?.playit_ready === true)
@@ -170,6 +181,7 @@ export const useBedrockStore = defineStore('bedrock', () => {
     // getters
     supported, enabled, active, phase, plugin, pluginVersion, errorMessage,
     address, raknetAddress, addresses, reason, reasonMessage, serverRunning,
+    netherStatus, netherMessage, netherWarning,
     playitStatus, playitReady, clientPort, canToggle,
     // actions
     fetch, setServer, enable, disable, subscribe,

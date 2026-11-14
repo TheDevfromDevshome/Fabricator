@@ -351,6 +351,9 @@ onUnmounted(() => {
           >{{ copiedBedrock === entry.type ? $t('playit.copied') : $t('playit.copyAddress') }}</button>
         </div>
         <p class="pb-hint">{{ $t('playit.bedrockHint') }}</p>
+        <p v-if="bedrock.netherWarning" class="pb-hint pb-hint--warn">
+          {{ bedrock.netherWarning }}
+        </p>
       </div>
     </Panel>
 
@@ -624,6 +627,10 @@ onUnmounted(() => {
   font-size: var(--text-sm);
   color: var(--text-muted);
   line-height: var(--leading-normal);
+}
+
+.pb-hint--warn {
+  color: var(--warning);
 }
 
 .pb-create__text {

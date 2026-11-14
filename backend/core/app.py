@@ -78,6 +78,16 @@ def create_app() -> Flask:
     except Exception:  # pragma: no cover - startup must never fail for this
         logging.getLogger(__name__).exception("bedrock agent re-arm failed")
 
+    # playit's NetherNet signaling occasionally rejects registration (429) and
+    # Geyser never retries on its own. The watchdog tails the server log and
+    # restarts it a bounded number of times so NetherNet recovers without a
+    # manual restart. Best effort: it only starts a daemon thread.
+    try:
+        from backend.bedrock import watchdog as bedrock_watchdog
+        bedrock_watchdog.start()
+    except Exception:  # pragma: no cover - startup must never fail for this
+        logging.getLogger(__name__).exception("bedrock watchdog failed to start")
+
     # One-time startup cleanup: flip stale 'installing'/'starting' statuses
     # left over from a previous run. Tolerates a missing/malformed index.
     from backend.server.routes import cleanup_stale_statuses

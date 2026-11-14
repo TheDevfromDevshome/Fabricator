@@ -37,6 +37,16 @@ transports, and shows the resulting addresses in the panel (Bedrock players can
 use either one). Requires Linux (the playit agent is not supported on native
 Windows) and a playit.gg account connected in Fabricator.
 
+> **NetherNet through playit.gg:** while crossplay is on, Geyser's integrated
+> resource pack is switched off. That pack is transferred inside the Bedrock
+> session itself and playit's relay drops the connection part-way through
+> (`RTC_CLOSE_REASON_SCTP_TIMEOUT`), so a NetherNet client would never reach the
+> login screen. Packs referenced through `resource-pack-urls` are downloaded by
+> the client over plain HTTP and keep working, as does the RakNet address.
+> playit's signaling service also rate limits registrations (HTTP `429`) and
+> Geyser never retries on its own, so Fabricator watches the log and restarts
+> the server automatically (at most twice) until the registration sticks.
+
 <div align="center">
   <img src="assets/screenshots/overview.png" alt="Fabricator dashboard — server overview" width="1280" />
 </div>
@@ -64,6 +74,7 @@ Windows) and a playit.gg account connected in Fabricator.
 | ▶️ | **Auto-start**: always, never, or last-state restore | ✅ Available |
 | ☕ | **Managed Java runtimes**: downloaded and pinned per server | ✅ Available |
 | 🌐 | **playit.gg tunnels**: public access without port forwarding | ✅ Available |
+| 🧱 | **Bedrock crossplay**: Geyser + Floodgate, NetherNet and RakNet addresses, self-healing registration | ✅ Available |
 | 🐳 | **Docker**: single multi-arch (amd64/arm64) image, runs non-root | ✅ Available |
 | ⌨️ | **CLI** (`fabricator`): `status`, `start`/`stop`, `update`, `version`, `uninstall` | ✅ Available |
 | ⬆️ | **Self-update**: from the web UI, or via the CLI or install script | ✅ Available |
