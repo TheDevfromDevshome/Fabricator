@@ -582,6 +582,16 @@ async function onBedrockToggle(next) {
         <p v-else class="settings-page__bedrock-note settings-page__bedrock-note--muted">
           {{ $t('properties.bedrock.setupHint') }}
         </p>
+
+        <!-- playit's signaling service sometimes rejects the registration and
+             Geyser cannot recover on its own; the backend restarts the server
+             up to twice. Say so here instead of leaving a silent dead address. -->
+        <p
+          v-if="bedrock.enabled && bedrock.netherWarning"
+          class="settings-page__bedrock-note settings-page__bedrock-note--warn"
+        >
+          {{ bedrock.netherWarning }}
+        </p>
       </div>
     </Panel>
 
@@ -2114,6 +2124,12 @@ async function onBedrockToggle(next) {
 
 .settings-page__bedrock-note--error {
   color: var(--danger);
+  flex-wrap: wrap;
+}
+
+.settings-page__bedrock-note--warn {
+  color: var(--warning);
+  align-items: flex-start;
   flex-wrap: wrap;
 }
 
