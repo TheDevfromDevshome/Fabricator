@@ -1198,8 +1198,8 @@
     "waitingForAddress": "Found a tunnel for port {port} — waiting for its public address…",
     "bedrockTitle": "This server's Bedrock address",
     "bedrockOff": "Bedrock crossplay is off. Turn it on under the server's settings to let Bedrock players join.",
-    "bedrockWaiting": "Crossplay is on, but playit.gg has not published the Bedrock addresses yet. They appear automatically once the tunnels are ready.",
-    "bedrockHint": "Bedrock players can use either address. NetherNet is the newer connection method; RakNet is the classic one."
+    "bedrockWaiting": "Crossplay is on. The NetherNet address appears after the server registers with Warden; the RakNet address once the playit.gg tunnel is ready.",
+    "bedrockHint": "Use NetherNet on Bedrock 26.50+ (26.40+ may work) and RakNet on older clients. Each address below shows its version range."
   },
   "java": {
     "title": "Java",
@@ -1294,12 +1294,15 @@
     "bedrock": {
       "title": "Bedrock crossplay",
       "toggle": "Allow Bedrock players (crossplay)",
-      "toggleHint": "Installs Geyser and Floodgate and creates two playit.gg tunnels — NetherNet and RakNet — so Bedrock players can use either address. The server must be stopped.",
+      "toggleHint": "Installs Geyser and Floodgate, registers NetherNet with Warden and creates a RakNet tunnel, so Bedrock players can use either address. The server must be stopped.",
       "address": "Bedrock address",
-      "awaitingAddress": "Crossplay is on, but playit.gg has not published the tunnel addresses yet. They appear once the tunnels are ready.",
+      "awaitingAddress": "Crossplay is on. The NetherNet address appears after the server has registered with Warden (start it once); the RakNet address appears once the playit.gg tunnel is ready.",
       "stopToChange": "Stop the server to change Bedrock crossplay.",
-      "playitOffline": "Connect the playit.gg agent first — the Bedrock tunnels need it. Enabling crossplay brings it up automatically once it has been claimed.",
-      "setupHint": "Enabling installs Geyser and Floodgate, creates NetherNet and RakNet tunnels and rewrites their config. The server must be stopped.",
+      "playitOffline": "No playit.gg agent yet: only the RakNet address is unavailable. NetherNet via Warden works without it — connect an agent to publish a RakNet tunnel as well.",
+      "setupHint": "Enabling installs Geyser and Floodgate, turns off enforce-secure-profile so Bedrock chat works, registers NetherNet with Warden and creates a RakNet tunnel. The server must be stopped.",
+      "claimLink": "Claim this address (free)",
+      "claimLinkHint": "Optional: claiming pins your Warden address to a free account. Joining works without it. Link expires {date}.",
+      "transportHint": "Use this address on {hint}.",
       "retry": "Retry",
       "enabling": "Setting up Bedrock crossplay. This can take a few minutes.",
       "disabling": "Turning off Bedrock crossplay…",
@@ -1309,9 +1312,9 @@
         "downloading": "Downloading plugins…",
         "downloadingPlugin": "Downloading {plugin} {version}…",
         "generating_config": "Starting the server once so Geyser writes its config…",
-        "creating_tunnel": "Creating the playit.gg NetherNet and RakNet tunnels…",
+        "creating_tunnel": "Creating the playit.gg RakNet tunnel…",
         "patching_config": "Writing Geyser's configuration…",
-        "deleting_tunnel": "Removing the playit.gg tunnels…",
+        "deleting_tunnel": "Removing the playit.gg tunnel…",
         "done": "Bedrock crossplay is ready.",
         "failed": "Bedrock crossplay setup failed."
       }

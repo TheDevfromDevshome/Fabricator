@@ -40,17 +40,17 @@ export const useBedrockStore = defineStore('bedrock', () => {
   const errorMessage = computed(() => error.value || snapshot.value?.error || null)
   const address = computed(() => snapshot.value?.address ?? null)
   const raknetAddress = computed(() => snapshot.value?.raknet_address ?? null)
-  // Both transports as [{type,label,address}] — empty until crossplay is on
-  // and playit has published at least one address.
+  // Both transports as [{type,label,address,hint}] — empty until crossplay is
+  // on and the transport has published an address. NetherNet comes from Warden,
+  // RakNet from the playit.gg tunnel.
   const addresses = computed(() =>
     Array.isArray(snapshot.value?.addresses) ? snapshot.value.addresses : []
   )
   const reason = computed(() => snapshot.value?.reason ?? null)
   const reasonMessage = computed(() => snapshot.value?.reason_message ?? null)
   // NetherNet registration health, tracked by the backend watchdog. Only the
-  // states that need the user's attention produce a message: playit's
-  // signaling service sometimes rate limits registration, which Geyser cannot
-  // recover from on its own.
+  // states that need the user's attention produce a message: a signaling
+  // service can reject a registration in a way Geyser cannot recover from.
   const netherStatus = computed(() => snapshot.value?.nether_status ?? 'unknown')
   const netherMessage = computed(() => snapshot.value?.nether_message || '')
   const netherWarning = computed(() =>
@@ -61,6 +61,11 @@ export const useBedrockStore = defineStore('bedrock', () => {
   const serverRunning = computed(() => snapshot.value?.server_running === true)
   const playitStatus = computed(() => snapshot.value?.playit_status ?? null)
   const playitReady = computed(() => snapshot.value?.playit_ready === true)
+  // Optional, free Warden claim URL written next to the registration. Claiming
+  // pins the anonymous <name>.wdn.gg address to an account; joining works
+  // without it. The link expires, so the backend passes Geyser's expiry along.
+  const claimUrl = computed(() => snapshot.value?.claim_url || null)
+  const claimExpires = computed(() => snapshot.value?.claim_expires || null)
   const clientPort = computed(() => snapshot.value?.client_port ?? 19132)
   // The backend already folds "supported / not working / not running" into
   // `manageable`; `busy` only covers the request that has not answered yet.
@@ -182,7 +187,7 @@ export const useBedrockStore = defineStore('bedrock', () => {
     supported, enabled, active, phase, plugin, pluginVersion, errorMessage,
     address, raknetAddress, addresses, reason, reasonMessage, serverRunning,
     netherStatus, netherMessage, netherWarning,
-    playitStatus, playitReady, clientPort, canToggle,
+    playitStatus, playitReady, claimUrl, claimExpires, clientPort, canToggle,
     // actions
     fetch, setServer, enable, disable, subscribe,
   }

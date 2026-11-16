@@ -18,11 +18,18 @@ import os
 import re
 import shutil
 from pathlib import Path
+from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 BACKUP_SUFFIX = ".bedrock.bak"
 _INDENT_UNIT = 2
+
+# Warden is Geyser's own NetherNet signaling service (the client default).
+# Unlike playit's per-tunnel NXS, it does not meter healthy server check-ins,
+# so a running server never runs into "429 rate_limited" while idle. A free
+# Warden account keeps one stable public address per instance.
+SIGNALING_ENDPOINT = "https://agent.warden.cloud"
 
 # Values written when crossplay is enabled. ``quote`` forces single quotes
 # around a token so YAML never mistakes a leading digit/symbol for a number.
@@ -35,25 +42,27 @@ _ENABLE_VALUES: tuple[tuple[str, object, bool], ...] = (
     ("bedrock.transport", "both", False),
     ("bedrock.clone-remote-port", False, False),
     ("bedrock.signaling.mode", "nxs", False),
-    ("bedrock.signaling.stun-discovery", False, False),
-    ("bedrock.signaling.nxs.endpoint", "https://nethernet.playit.gg", False),
-    # playit's signaling service rate limits aggressively (HTTP 429) and Geyser
-    # does not recover from a rejected registration: after one 429 it logs
-    # "Could not register with the external signaling service" and stops
-    # trying, so NetherNet stays dead until the server is restarted. Connection
-    # checks are what make Geyser talk to it every few seconds; without them a
-    # healthy server sends almost no updates. Deregistering on shutdown keeps
-    # stale registrations from piling up and poisoning the next start.
+    # Warden answers registrations with the instance's public address, so STUN
+    # stays on to publish the machine's own endpoint alongside it. Assisted
+    # joins let the service advertise endpoints the player cannot dial itself
+    # (e.g. a WSL/LAN address); Warden never relays game traffic.
+    ("bedrock.signaling.stun-discovery", True, False),
+    ("bedrock.signaling.nxs.endpoint", SIGNALING_ENDPOINT, False),
+    # Connection checks make Geyser talk to the provider every few seconds.
+    # Warden's 10s heartbeat is not metered, but the checks are needless load
+    # here and Warden cannot verify a NATed host anyway.
     ("advanced.nxs.connection-checks", False, False),
-    ("advanced.nxs.deregister-on-shutdown", True, False),
+    ("advanced.nxs.assisted-joins", True, False),
+    # Keep the registration on shutdown. Warden assigns an anonymous instance a
+    # <name>.wdn.gg host and Geyser caches it in provider-state; deregistering
+    # would throw that name away and the next start would get a different one.
+    # Staying registered is what makes the free address stable across restarts.
+    ("advanced.nxs.deregister-on-shutdown", False, False),
     # Geyser's integrated pack is delivered over the Bedrock session itself.
-    # playit's NetherNet relay cannot carry that transfer: the client stops
-    # acknowledging part-way through and the session dies with
-    # "RTC_CLOSE_REASON_SCTP_TIMEOUT" ("Bedrock client timed out") before the
-    # player ever logs in. It is enabled by default in Geyser, so it has to be
-    # switched off for NetherNet to work through playit at all. Remote packs
-    # (gameplay.resource-pack-urls) are downloaded by the client over plain
-    # HTTP and are unaffected.
+    # Over a relay that transfer stalls (the client stops acknowledging and the
+    # session dies with "RTC_CLOSE_REASON_SCTP_TIMEOUT") before the player logs
+    # in. Keep it off so joins stay quick on every path; remote packs
+    # (gameplay.resource-pack-urls) are fetched over plain HTTP and unaffected.
     ("gameplay.enable-integrated-pack", False, False),
     ("java.auth-type", "floodgate", False),
 )
@@ -66,8 +75,10 @@ _DISABLE_VALUES: tuple[tuple[str, object, bool], ...] = (
     ("bedrock.webrtc-port", 0, False),
     ("bedrock.clone-remote-port", False, False),
     ("bedrock.signaling.mode", "builtin", False),
+    ("bedrock.signaling.stun-discovery", True, False),
     ("bedrock.signaling.nxs.token", "", True),
     ("advanced.nxs.connection-checks", True, False),
+    ("advanced.nxs.assisted-joins", False, False),
     ("advanced.nxs.deregister-on-shutdown", False, False),
     ("gameplay.enable-integrated-pack", True, False),
 )
@@ -87,17 +98,20 @@ class ConfigPatchError(RuntimeError):
 def patch_geyser_config(
     path: str | Path,
     *,
-    token: str,
     raknet_port: int,
     nether_port: int,
-    endpoint: str = "https://nethernet.playit.gg",
+    endpoint: str = SIGNALING_ENDPOINT,
+    token: Optional[str] = None,
 ) -> None:
-    """Serve both Bedrock transports through two playit.gg tunnels.
+    """Serve both Bedrock transports, NetherNet registered with ``endpoint``.
 
     ``transport: both`` makes Geyser listen twice: RakNet on ``bedrock.port``
     (``raknet_port``) and NetherNet on ``bedrock.webrtc-port``
-    (``nether_port``). The NetherNet listener authenticates against playit's
-    signaling service with ``token``; the RakNet listener needs no token.
+    (``nether_port``). By default Geyser registers the NetherNet listener with
+    Warden, which needs no token: it authorises an anonymous instance with
+    proof-of-work and hands out a ``<name>.wdn.gg`` join address. A token is
+    only written when the caller passes one (a claimed Warden account, or a
+    different provider such as playit).
 
     The original file is copied to ``config.yml.bedrock.bak`` before the first
     change, then the result is re-read and verified so a partially-written edit
@@ -106,7 +120,7 @@ def patch_geyser_config(
     values = (
         ("bedrock.port", int(raknet_port), False),
         ("bedrock.webrtc-port", int(nether_port), False),
-        ("bedrock.signaling.nxs.token", token, True),
+        ("bedrock.signaling.nxs.token", token or "", True),
         ("bedrock.signaling.nxs.endpoint", endpoint, False),
         *_ENABLE_VALUES,
     )

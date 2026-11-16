@@ -1,10 +1,10 @@
 """playit.gg tunnel management for Bedrock crossplay.
 
-Fabricator creates two tunnels per server so Bedrock clients can connect either
-way:
+Fabricator creates one playit tunnel per server for the classic transport;
+NetherNet registers directly with Warden and needs no tunnel:
 
-    nethernet          Minecraft Bedrock (NetherNet) -> Geyser's NXS signaling
-    minecraft-bedrock  Minecraft Bedrock (RakNet)    -> Geyser's RakNet listener
+    nethernet          legacy: NetherNet through playit NXS (still parsed)
+    minecraft-bedrock  Minecraft Bedrock (RakNet) -> Geyser's RakNet listener
 
 Every request uses the agent secret Fabricator already persists, so no second
 claim flow is needed. The create body mirrors what playit's own web UI sends

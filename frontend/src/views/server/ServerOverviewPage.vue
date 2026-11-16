@@ -373,15 +373,18 @@ onUnmounted(() => {
               <dt class="overview-page__conn-label">
                 {{ $t('overview.bedrockTransport', { transport: entry.label }) }}
               </dt>
-              <dd class="overview-page__conn-value">
-                <code :title="entry.address">{{ entry.address }}</code>
-                <button
-                  type="button"
-                  class="overview-page__conn-copy"
-                  :class="{ 'is-confirmed': copiedKey === `bedrock-${entry.type}` }"
-                  :aria-label="copiedKey === `bedrock-${entry.type}` ? $t('common.copied') : $t('overview.copyBedrockAddress')"
-                  @click="copyValue(`bedrock-${entry.type}`, entry.address)"
-                >{{ copiedKey === `bedrock-${entry.type}` ? $t('common.copied') : $t('common.copy') }}</button>
+              <dd class="overview-page__conn-value overview-page__conn-value--stack">
+                <span class="overview-page__conn-addr">
+                  <code :title="entry.address">{{ entry.address }}</code>
+                  <button
+                    type="button"
+                    class="overview-page__conn-copy"
+                    :class="{ 'is-confirmed': copiedKey === `bedrock-${entry.type}` }"
+                    :aria-label="copiedKey === `bedrock-${entry.type}` ? $t('common.copied') : $t('overview.copyBedrockAddress')"
+                    @click="copyValue(`bedrock-${entry.type}`, entry.address)"
+                  >{{ copiedKey === `bedrock-${entry.type}` ? $t('common.copied') : $t('common.copy') }}</button>
+                </span>
+                <span v-if="entry.hint" class="overview-page__conn-hint">{{ entry.hint }}</span>
               </dd>
             </div>
 
@@ -395,6 +398,16 @@ onUnmounted(() => {
 
           <p v-if="bedrock.netherWarning" class="overview-page__conn-warning">
             {{ bedrock.netherWarning }}
+          </p>
+
+          <p v-if="bedrock.enabled && bedrock.claimUrl" class="overview-page__conn-note">
+            <a
+              class="overview-page__claim"
+              :href="bedrock.claimUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              :title="$t('properties.bedrock.claimLinkHint', { date: bedrock.claimExpires || '—' })"
+            >{{ $t('properties.bedrock.claimLink') }}</a>
           </p>
 
           <p class="overview-page__conn-note">
@@ -720,6 +733,35 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.overview-page__conn-value--stack {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.overview-page__conn-addr {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.overview-page__conn-hint {
+  font-size: var(--text-xs);
+  color: var(--text-disabled);
+  white-space: nowrap;
+}
+
+.overview-page__claim {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.overview-page__claim:hover {
+  text-decoration: none;
 }
 
 .overview-page__conn-copy {

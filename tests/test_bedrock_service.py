@@ -6,6 +6,7 @@ UI polls — not thread scheduling.
 """
 from __future__ import annotations
 
+import json
 import socket
 import threading
 
@@ -163,6 +164,8 @@ def test_get_state_lists_both_bedrock_addresses(monkeypatch):
     assert state["raknet_address"] == "abc.playit.gg:45678"
     assert [a["type"] for a in state["addresses"]] == ["nethernet", "minecraft-bedrock"]
     assert [a["label"] for a in state["addresses"]] == ["NetherNet", "RakNet"]
+    assert state["addresses"][0]["hint"].startswith("Bedrock 26.50")
+    assert state["addresses"][1]["hint"] == "Every Bedrock version"
     assert state["nether_port"] == 19141
     assert state["bedrock_port"] == 19140
 
@@ -358,96 +361,109 @@ def _prepare_worker(monkeypatch, tmp_path, *, config=True):
     return storage, registry, plugins, config_path
 
 
-def _tunnels(*, token="tok", nether_ready=True, raknet_ready=True):
-    """Both ensure_tunnels results, shaped like the real client's output."""
+def _raknet_tunnel(*, ready=True):
+    """The RakNet result, shaped like ``playit_tunnel.ensure_tunnels``.
+
+    NetherNet no longer goes through playit: Geyser registers with Warden from
+    its config, so only the classic RakNet transport needs a tunnel.
+    """
     return {
-        service.playit_tunnel.NETHERNET: {
-            "type": service.playit_tunnel.NETHERNET,
-            "local_port": 19141,
-            "tunnel_id": "t-nether",
-            "token": token,
-            "address": "abc.playit.gg:19132",
-            "host": "abc.playit.gg",
-            "created": True,
-            "ready": nether_ready and bool(token),
-        },
         service.playit_tunnel.RAKNET: {
             "type": service.playit_tunnel.RAKNET,
             "local_port": 19140,
             "tunnel_id": "t-raknet",
             "token": None,
-            "address": "abc.playit.gg:45678" if raknet_ready else None,
-            "host": "abc.playit.gg" if raknet_ready else None,
+            "address": "abc.playit.gg:45678" if ready else None,
+            "host": "abc.playit.gg" if ready else None,
             "created": True,
-            "ready": raknet_ready,
+            "ready": ready,
         },
     }
 
 
+def _write_provider_state(plugins, address="https://ancientsandpiper.wdn.gg"):
+    state_dir = plugins / "Geyser-Spigot" / "nethernet" / "provider-state"
+    state_dir.mkdir(parents=True, exist_ok=True)
+    (state_dir / "provider-state.json").write_text(
+        json.dumps({"registration": {"publicAddress": address}}),
+        encoding="utf-8",
+    )
+    return state_dir
+
+
 def test_run_enable_downloads_tunnels_and_patches(monkeypatch, tmp_path):
     storage, _registry, plugins, config_path = _prepare_worker(monkeypatch, tmp_path)
+    # Already on Warden, so the cached registration is kept and its address is
+    # what the panel reports.
+    config_path.write_text(
+        "bedrock:\n  signaling:\n    mode: nxs\n    nxs:\n"
+        "      endpoint: https://agent.warden.cloud\n",
+        encoding="utf-8",
+    )
+    _write_provider_state(plugins)
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     calls = {}
 
     def _ensure_tunnels(secret, ports, names=None):
         calls.update(secret=secret, ports=ports, names=names)
-        return _tunnels()
+        return _raknet_tunnel()
 
     monkeypatch.setattr(service.playit_tunnel, "ensure_tunnels", _ensure_tunnels)
 
     service._run_enable("srv_1", dict(storage.record))
 
     assert calls["secret"] == SECRET
-    assert calls["ports"] == {
-        service.playit_tunnel.NETHERNET: 19141,
-        service.playit_tunnel.RAKNET: 19140,
-    }
-    assert calls["names"][service.playit_tunnel.NETHERNET] == "bedrock-nether-srv_1"
+    assert calls["ports"] == {service.playit_tunnel.RAKNET: 19140}
     assert calls["names"][service.playit_tunnel.RAKNET] == "bedrock-raknet-srv_1"
-    assert storage.record["bedrockTunnelId"] == "t-nether"
-    assert storage.record["bedrockAddress"] == "abc.playit.gg"
+    assert storage.record["bedrockTunnelId"] is None
+    assert storage.record["bedrockAddress"] is None
     assert storage.record["bedrockRaknetTunnelId"] == "t-raknet"
     assert storage.record["bedrockRaknetAddress"] == "abc.playit.gg:45678"
     assert storage.record["bedrockError"] is None
-    assert config_patch.read_value(config_path, "bedrock.signaling.nxs.token") == "tok"
+    assert config_patch.read_value(config_path, "bedrock.signaling.nxs.token") == ""
+    assert (
+        config_patch.read_value(config_path, "bedrock.signaling.nxs.endpoint")
+        == config_patch.SIGNALING_ENDPOINT
+    )
     assert config_patch.read_value(config_path, "bedrock.transport") == "both"
     assert config_patch.read_value(config_path, "bedrock.port") == "19140"
     assert config_patch.read_value(config_path, "bedrock.webrtc-port") == "19141"
     entry = progress.get("srv_1")
     assert entry["phase"] == "done"
-    assert entry["address"] == "abc.playit.gg:19132"
+    assert entry["address"] == "ancientsandpiper.wdn.gg:19132"
     assert [a["type"] for a in entry["addresses"]] == ["nethernet", "minecraft-bedrock"]
 
 
-def test_run_enable_records_a_missing_playit_secret(monkeypatch, tmp_path):
+def test_run_enable_without_a_playit_secret_still_sets_up_nethernet(monkeypatch, tmp_path):
     storage, _registry, _plugins, config_path = _prepare_worker(monkeypatch, tmp_path)
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: None)
 
     service._run_enable("srv_1", dict(storage.record))
 
     entry = progress.get("srv_1")
-    assert entry["phase"] == "failed"
-    assert "playit.gg agent" in entry["error"]
-    assert storage.record["bedrockError"] == entry["error"]
-    # The config was never touched without a token.
-    assert config_patch.read_value(config_path, "bedrock.signaling.nxs.token") is None
+    assert entry["phase"] == "done"
+    assert storage.record["bedrockError"] is None
+    assert storage.record.get("bedrockRaknetTunnelId") is None
+    assert config_patch.read_value(config_path, "bedrock.signaling.nxs.token") == ""
+    assert config_patch.read_value(config_path, "bedrock.transport") == "both"
+    assert config_patch.read_value(config_path, "bedrock.webrtc-port") == "19141"
 
 
-def test_run_enable_surfaces_a_missing_token(monkeypatch, tmp_path):
-    storage, _registry, _plugins, _config_path = _prepare_worker(monkeypatch, tmp_path)
-    monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
-    monkeypatch.setattr(
-        service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(token=None, nether_ready=False),
+def test_run_enable_clears_provider_state_when_the_endpoint_changes(monkeypatch, tmp_path):
+    """Migrating away from playit's NXS must not reuse its registration."""
+    storage, _registry, plugins, config_path = _prepare_worker(monkeypatch, tmp_path)
+    config_path.write_text(
+        "bedrock:\n  signaling:\n    mode: nxs\n    nxs:\n"
+        "      endpoint: https://nethernet.playit.gg\n",
+        encoding="utf-8",
     )
+    state_dir = _write_provider_state(plugins)
+    monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: None)
 
     service._run_enable("srv_1", dict(storage.record))
 
-    assert progress.get("srv_1")["phase"] == "failed"
-    assert "token" in progress.get("srv_1")["error"]
-    # The id is kept so a retry reuses the tunnel instead of duplicating it.
-    assert storage.record["bedrockTunnelId"] == "t-nether"
-    assert storage.record["bedrockRaknetTunnelId"] == "t-raknet"
+    assert progress.get("srv_1")["phase"] == "done"
+    assert not state_dir.exists()
 
 
 def test_run_enable_fails_when_an_address_never_appears(monkeypatch, tmp_path):
@@ -455,7 +471,7 @@ def test_run_enable_fails_when_an_address_never_appears(monkeypatch, tmp_path):
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     monkeypatch.setattr(
         service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(raknet_ready=False),
+        lambda secret, ports, names=None: _raknet_tunnel(ready=False),
     )
 
     service._run_enable("srv_1", dict(storage.record))
@@ -472,7 +488,7 @@ def test_run_enable_generates_the_config_when_absent(monkeypatch, tmp_path):
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     monkeypatch.setattr(
         service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(),
+        lambda secret, ports, names=None: _raknet_tunnel(),
     )
 
     def _start(server):
@@ -587,7 +603,7 @@ def test_run_enable_clears_geyser_provider_state(monkeypatch, tmp_path):
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     monkeypatch.setattr(
         service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(),
+        lambda secret, ports, names=None: _raknet_tunnel(),
     )
 
     service._run_enable("srv_1", dict(storage.record))
@@ -596,20 +612,19 @@ def test_run_enable_clears_geyser_provider_state(monkeypatch, tmp_path):
     assert not state_dir.exists()
 
 
-def test_run_enable_keeps_provider_state_when_token_is_unchanged(monkeypatch, tmp_path):
-    """Re-registering on every enable burns playit's rate limit (429)."""
+def test_run_enable_keeps_provider_state_when_the_endpoint_is_unchanged(monkeypatch, tmp_path):
+    """A cached Warden registration is what keeps an anonymous address stable."""
     storage, _registry, plugins, config_path = _prepare_worker(monkeypatch, tmp_path)
     config_path.write_text(
-        "bedrock:\n  signaling:\n    nxs:\n      token: 'tok'\n",
+        "bedrock:\n  signaling:\n    mode: nxs\n    nxs:\n"
+        "      endpoint: https://agent.warden.cloud\n",
         encoding="utf-8",
     )
-    state_dir = plugins / "Geyser-Spigot" / "nethernet" / "provider-state"
-    state_dir.mkdir(parents=True)
-    (state_dir / "provider-state.json").write_text("{}", encoding="utf-8")
+    state_dir = _write_provider_state(plugins)
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     monkeypatch.setattr(
         service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(),
+        lambda secret, ports, names=None: _raknet_tunnel(),
     )
 
     service._run_enable("srv_1", dict(storage.record))
@@ -618,12 +633,110 @@ def test_run_enable_keeps_provider_state_when_token_is_unchanged(monkeypatch, tm
     assert (state_dir / "provider-state.json").exists()
 
 
+def test_provider_public_address_reads_the_registered_host(tmp_path):
+    plugins = tmp_path / "plugins"
+    _write_provider_state(plugins, "https://ancientsandpiper.wdn.gg")
+    assert (
+        service.provider_public_address(plugins) == "ancientsandpiper.wdn.gg"
+    )
+
+    state_file = service._provider_state_file(plugins)
+    state_file.write_text("{}", encoding="utf-8")
+    assert service.provider_public_address(plugins) is None
+    assert service.provider_public_address(tmp_path / "absent") is None
+
+
+def test_provider_claim_reads_the_operator_link(tmp_path):
+    plugins = tmp_path / "plugins"
+    link_dir = plugins / "Geyser-Spigot" / "nethernet"
+    link_dir.mkdir(parents=True)
+    (link_dir / "operator-link.txt").write_text(
+        "Optionally claim this service in Warden to manage its settings. "
+        "Joining does not require a claim.\n"
+        "https://panel.warden.cloud/claim/claim_abc123\n"
+        "Expires 2026-11-17T09:21:51.848Z\n",
+        encoding="utf-8",
+    )
+
+    assert service.provider_claim(plugins) == {
+        "claim_url": "https://panel.warden.cloud/claim/claim_abc123",
+        "claim_expires": "2026-11-17T09:21:51.848Z",
+    }
+    assert service.provider_claim(tmp_path / "absent") == {}
+
+
+def test_ensure_secure_profile_turns_the_setting_off(tmp_path):
+    plugins = tmp_path / "plugins"
+    properties = tmp_path / "server.properties"
+    properties.write_text(
+        "online-mode=true\nenforce-secure-profile=true\nmotd=hi\n",
+        encoding="utf-8",
+    )
+
+    assert service.ensure_secure_profile(plugins) is True
+    assert properties.read_text(encoding="utf-8") == (
+        "online-mode=true\nenforce-secure-profile=false\nmotd=hi\n"
+    )
+    # Already off: no write, so a running server's file is left untouched.
+    assert service.ensure_secure_profile(plugins) is False
+
+
+def test_ensure_secure_profile_appends_the_key(tmp_path):
+    plugins = tmp_path / "plugins"
+    properties = tmp_path / "server.properties"
+    properties.write_text("online-mode=true\n", encoding="utf-8")
+
+    assert service.ensure_secure_profile(plugins) is True
+    assert properties.read_text(encoding="utf-8") == (
+        "online-mode=true\nenforce-secure-profile=false\n"
+    )
+
+
+def test_ensure_secure_profile_is_a_noop_without_a_properties_file(tmp_path):
+    assert service.ensure_secure_profile(tmp_path / "plugins") is False
+
+
+@pytest.mark.parametrize("raw,expected", [
+    ("https://ancientsandpiper.wdn.gg", "ancientsandpiper.wdn.gg"),
+    ("https://ancientsandpiper.wdn.gg:19132/", "ancientsandpiper.wdn.gg:19132"),
+    ("ancientsandpiper.wdn.gg", "ancientsandpiper.wdn.gg"),
+    ("  ", None),
+    ("", None),
+])
+def test_host_from_url(raw, expected):
+    assert service._host_from_url(raw) == expected
+
+
+def test_get_state_prefers_the_live_warden_address(monkeypatch, tmp_path):
+    plugins = tmp_path / "plugins"
+    _write_provider_state(plugins)
+    link_dir = plugins / "Geyser-Spigot" / "nethernet"
+    (link_dir / "operator-link.txt").write_text(
+        "https://panel.warden.cloud/claim/claim_abc123\n"
+        "Expires 2026-11-17T09:21:51.848Z\n",
+        encoding="utf-8",
+    )
+    _wire(monkeypatch, registry=_FakeRegistry(plugins), storage=_FakeStorage(_server()))
+    monkeypatch.setattr(service, "_server_running", lambda sid: False)
+
+    state = service.get_state(_server(
+        bedrockCrossplay=True,
+        bedrockAddress="old.playit.gg",
+        bedrockRaknetAddress="abc.playit.gg:45678",
+    ))
+
+    assert state["address"] == "ancientsandpiper.wdn.gg:19132"
+    assert state["addresses"][0]["address"] == "ancientsandpiper.wdn.gg:19132"
+    assert state["claim_url"] == "https://panel.warden.cloud/claim/claim_abc123"
+    assert state["claim_expires"] == "2026-11-17T09:21:51.848Z"
+
+
 def test_run_enable_tolerates_missing_provider_state(monkeypatch, tmp_path):
     storage, _registry, _plugins, _config_path = _prepare_worker(monkeypatch, tmp_path)
     monkeypatch.setattr(service.playit_tunnel, "read_agent_secret", lambda: SECRET)
     monkeypatch.setattr(
         service.playit_tunnel, "ensure_tunnels",
-        lambda secret, ports, names=None: _tunnels(),
+        lambda secret, ports, names=None: _raknet_tunnel(),
     )
 
     service._run_enable("srv_1", dict(storage.record))

@@ -43,7 +43,7 @@ def _write(tmp_path, text=CONFIG):
 
 def test_patch_writes_every_bedrock_value(tmp_path):
     path = _write(tmp_path)
-    config_patch.patch_geyser_config(path, token=TOKEN, raknet_port=19140, nether_port=19141)
+    config_patch.patch_geyser_config(path, raknet_port=19140, nether_port=19141)
 
     assert config_patch.read_value(path, "bedrock.address") == "0.0.0.0"
     assert config_patch.read_value(path, "bedrock.port") == "19140"
@@ -51,15 +51,18 @@ def test_patch_writes_every_bedrock_value(tmp_path):
     assert config_patch.read_value(path, "bedrock.transport") == "both"
     assert config_patch.read_value(path, "bedrock.clone-remote-port") == "false"
     assert config_patch.read_value(path, "bedrock.signaling.mode") == "nxs"
-    assert config_patch.read_value(path, "bedrock.signaling.stun-discovery") == "false"
+    assert config_patch.read_value(path, "bedrock.signaling.stun-discovery") == "true"
+    # Default is Warden, Geyser's own signaling service: no token required.
     assert (
         config_patch.read_value(path, "bedrock.signaling.nxs.endpoint")
-        == "https://nethernet.playit.gg"
+        == config_patch.SIGNALING_ENDPOINT
     )
-    assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == TOKEN
+    assert config_patch.SIGNALING_ENDPOINT == "https://agent.warden.cloud"
+    assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == ""
     assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "false"
-    assert config_patch.read_value(path, "advanced.nxs.deregister-on-shutdown") == "true"
-    # The integrated pack hangs NetherNet sessions behind playit's relay.
+    assert config_patch.read_value(path, "advanced.nxs.assisted-joins") == "true"
+    assert config_patch.read_value(path, "advanced.nxs.deregister-on-shutdown") == "false"
+    # The integrated pack stalls NetherNet sessions behind a relay.
     assert config_patch.read_value(path, "gameplay.enable-integrated-pack") == "false"
     assert config_patch.read_value(path, "java.auth-type") == "floodgate"
 
@@ -145,6 +148,7 @@ def test_unpatch_restores_builtin_signaling(tmp_path):
     assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == ""
     # Crossplay-off restores Geyser's defaults, including its integrated pack.
     assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "true"
+    assert config_patch.read_value(path, "advanced.nxs.assisted-joins") == "false"
     assert config_patch.read_value(path, "gameplay.enable-integrated-pack") == "true"
     # The allocated ports and endpoint are left in place: harmless with builtin
     # signaling and rewritten by the next enable.

@@ -557,6 +557,16 @@ async function onBedrockToggle(next) {
           >
             {{ $t('properties.bedrock.address') }} · {{ entry.label }}
             <code class="settings-page__bedrock-address">{{ entry.address }}</code>
+            <span v-if="entry.hint" class="settings-page__bedrock-hint">{{ entry.hint }}</span>
+          </p>
+          <p v-if="bedrock.claimUrl" class="settings-page__bedrock-note settings-page__bedrock-note--muted">
+            <a
+              class="settings-page__bedrock-claim"
+              :href="bedrock.claimUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              :title="$t('properties.bedrock.claimLinkHint', { date: bedrock.claimExpires || '—' })"
+            >{{ $t('properties.bedrock.claimLink') }}</a>
           </p>
         </div>
 
@@ -2138,6 +2148,20 @@ async function onBedrockToggle(next) {
   font-size: var(--text-sm);
   color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+
+.settings-page__bedrock-hint {
+  font-size: var(--text-xs);
+  color: var(--text-disabled);
+}
+
+.settings-page__bedrock-claim {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.settings-page__bedrock-claim:hover {
+  text-decoration: none;
 }
 
 /* Soft pulse while the worker runs — nothing else on the page moves, so the

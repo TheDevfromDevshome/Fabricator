@@ -1,5 +1,5 @@
 /**
- * Bedrock crossplay API (Geyser + Floodgate + playit.gg NetherNet).
+ * Bedrock crossplay API (Geyser + Floodgate + Warden NetherNet, playit RakNet).
  *
  * `enable`/`disable` answer with the same snapshot `getBedrockStatus` returns,
  * so the toggle handler can paint immediately and then let the poller follow

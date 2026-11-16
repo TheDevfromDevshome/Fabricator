@@ -4,20 +4,23 @@ One toggle means four jobs, run in a worker thread while the per-server lock
 serializes them against start/stop/install:
 
     1. put Geyser + Floodgate in ``plugins/`` (GeyserMC API)
-    2. create/reuse a playit.gg NetherNet tunnel and a RakNet tunnel, each
-       forwarding to its own local UDP port
-    3. patch ``plugins/Geyser-Spigot/config.yml`` into ``transport: both`` with
-       the NetherNet token and both ports
+    2. create/reuse a playit.gg RakNet tunnel (classic Bedrock transport)
+    3. patch ``plugins/Geyser-Spigot/config.yml`` into ``transport: both``
+       with Geyser's built-in ports and Warden as the NetherNet signaling
+       service
 
-NetherNet is the modern Bedrock transport (needs playit's NXS signaling);
-RakNet is the classic one and needs no token. Serving both means a client can
-pick either address. The worker owns the long-running parts; the route only
-validates and returns a snapshot. Setup and teardown both require a stopped
-server, which removes the start/stop races that would otherwise leave Geyser
-with a half-written config.
+NetherNet no longer depends on playit: Geyser registers itself with Warden
+(``agent.warden.cloud``), which returns a ``<name>.wdn.gg`` join address and
+does not rate limit healthy check-ins. playit is only used for the RakNet
+tunnel because playit can forward that UDP port without port forwarding; when
+it is unavailable the NetherNet side still comes up. The worker owns the
+long-running parts; the route only validates and returns a snapshot. Setup and
+teardown both require a stopped server, which removes the start/stop races
+that would otherwise leave Geyser with a half-written config.
 """
 from __future__ import annotations
 
+import json
 import logging
 import shutil
 import socket
@@ -43,7 +46,7 @@ logger = logging.getLogger(__name__)
 STATE_FLAG = "bedrockCrossplay"
 PORT_KEY = "bedrockPort"  # RakNet UDP port (Geyser ``bedrock.port``)
 NETHER_PORT_KEY = "bedrockNetherPort"  # NetherNet UDP port (``webrtc-port``)
-TUNNEL_KEY = "bedrockTunnelId"  # NetherNet tunnel
+TUNNEL_KEY = "bedrockTunnelId"  # legacy NetherNet tunnel (pre-Warden builds)
 RAKNET_TUNNEL_KEY = "bedrockRaknetTunnelId"
 ADDRESS_KEY = "bedrockAddress"  # NetherNet host
 RAKNET_ADDRESS_KEY = "bedrockRaknetAddress"  # RakNet host:port
@@ -65,6 +68,15 @@ TRANSPORT_LABELS = {
     playit_tunnel.RAKNET: "RakNet",
 }
 
+# Which Bedrock clients each transport serves, taken from Geyser's own docs:
+# NetherNet is fully supported from 26.50 and still connects on 26.40; RakNet is
+# the classic UDP transport every client understands. The UI shows this next to
+# each address so a player can pick the right one without reading release notes.
+TRANSPORT_HINTS = {
+    playit_tunnel.NETHERNET: "Bedrock 26.50+ (26.40+ may work)",
+    playit_tunnel.RAKNET: "Every Bedrock version",
+}
+
 _CONFIG_TIMEOUT = 240.0
 _CONFIG_POLL_INTERVAL = 1.0
 _AGENT_START_TIMEOUT = 40.0
@@ -72,7 +84,7 @@ _AGENT_POLL_INTERVAL = 1.0
 
 _REASON_MESSAGES = {
     "managed": "Bedrock crossplay is not available in managed hosting.",
-    "unsupported_platform": "playit.gg Bedrock tunnels are only supported on Linux.",
+    "unsupported_platform": "Bedrock crossplay is only supported on Linux.",
     "unsupported_loader": (
         "Bedrock crossplay needs a plugin server (Paper, Purpur, Folia or Pufferfish)."
     ),
@@ -107,8 +119,137 @@ def _config_path(plugins_dir: str | Path) -> Path:
     return Path(plugins_dir) / "Geyser-Spigot" / "config.yml"
 
 
+_SECURE_PROFILE_KEY = "enforce-secure-profile"
+
+
+def ensure_secure_profile(plugins_dir: str | Path) -> bool:
+    """Force ``enforce-secure-profile=false`` in ``server.properties``.
+
+    Floodgate players have no Mojang-signed chat key, so with the vanilla
+    default (``true``) the Java server drops their chat — and can refuse the
+    connection outright. Crossplay needs the setting off; writing it during
+    enable saves users from hunting for it. Returns ``True`` when the file was
+    changed. Best effort: a missing file is not an error.
+    """
+    path = Path(plugins_dir).parent / "server.properties"
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines()
+    changed = False
+    for index, line in enumerate(lines):
+        if line.split("=", 1)[0].strip() != _SECURE_PROFILE_KEY:
+            continue
+        if line.strip() != f"{_SECURE_PROFILE_KEY}=false":
+            lines[index] = f"{_SECURE_PROFILE_KEY}=false"
+            changed = True
+        break
+    else:
+        lines.append(f"{_SECURE_PROFILE_KEY}=false")
+        changed = True
+
+    if not changed:
+        return False
+    try:
+        path.write_text(newline.join(lines) + newline, encoding="utf-8")
+    except OSError as exc:
+        logger.warning("bedrock: could not update %s: %s", path, exc)
+        return False
+    return True
+
+
 def _provider_state_dir(plugins_dir: str | Path) -> Path:
     return Path(plugins_dir) / "Geyser-Spigot" / "nethernet" / "provider-state"
+
+
+def _provider_state_file(plugins_dir: str | Path) -> Path:
+    return _provider_state_dir(plugins_dir) / "provider-state.json"
+
+
+def _host_from_url(value: str) -> Optional[str]:
+    """``https://ancientsandpiper.wdn.gg:19132/x`` -> ``ancientsandpiper.wdn.gg:19132``."""
+    text = value.strip()
+    if "://" in text:
+        text = text.split("://", 1)[1]
+    text = text.split("/", 1)[0].strip()
+    return text or None
+
+
+def provider_public_address(plugins_dir: str | Path) -> Optional[str]:
+    """The NetherNet host Geyser registered with the signaling service.
+
+    Warden assigns the address server-side and Geyser caches it in
+    ``nethernet/provider-state/provider-state.json``. Reading it there beats
+    keeping a copy on the server record: it survives panel restarts, and a
+    claimed (free) Warden account keeps returning the same host. Best effort —
+    a stopped server has no state yet, which is simply "address unknown".
+    """
+    try:
+        payload = json.loads(
+            _provider_state_file(plugins_dir).read_text(encoding="utf-8")
+        )
+    except (OSError, ValueError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    registration = payload.get("registration")
+    if not isinstance(registration, dict):
+        return None
+    address = registration.get("publicAddress")
+    if not isinstance(address, str):
+        return None
+    return _host_from_url(address)
+
+
+def _nether_host(server: dict) -> Optional[str]:
+    """Live Warden address when the server has registered, else the stored one."""
+    plugins_dir = _plugins_dir(server)
+    if plugins_dir is not None:
+        live = provider_public_address(plugins_dir)
+        if live:
+            return live
+    return _normalise_address(server.get(ADDRESS_KEY))
+
+
+def _operator_link_file(plugins_dir: str | Path) -> Path:
+    return Path(plugins_dir) / "Geyser-Spigot" / "nethernet" / "operator-link.txt"
+
+
+def provider_claim(plugins_dir: str | Path) -> dict:
+    """Warden's optional claim link, as written by Geyser.
+
+    Geyser drops ``nethernet/operator-link.txt`` after registering. Claiming an
+    anonymous instance is free and pins its ``<name>.wdn.gg`` address to the
+    account, so the panel surfaces the link while it is still valid. Best
+    effort: an older registration may have no file, or a format we do not know.
+    """
+    try:
+        text = _operator_link_file(plugins_dir).read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    url = expires = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if url is None and line.startswith(("http://", "https://")):
+            url = line
+        elif expires is None and line.lower().startswith("expires"):
+            expires = line.split(None, 1)[1].strip() if len(line.split(None, 1)) > 1 else None
+    if url is None:
+        return {}
+    return {
+        "claim_url": url,
+        "claim_expires": expires,
+    }
+
+
+def _plugins_dir(server: dict) -> Optional[Path]:
+    try:
+        return Path(_registry().resolve_content_path(server))
+    except Exception:  # pragma: no cover - unresolved/uninstalled server
+        return None
 
 
 def _clear_provider_state(plugins_dir: str | Path) -> None:
@@ -116,8 +257,9 @@ def _clear_provider_state(plugins_dir: str | Path) -> None:
 
     ``provider-state/provider-state.json`` is keyed by the signaling endpoint,
     not by the tunnel token. Geyser therefore reuses the *previous* registration
-    after a token change and keeps announcing the old public address. Removing
-    the directory makes the next start register the tunnel we just created.
+    after a provider change and keeps announcing the old public address.
+    Removing the directory makes the next start register with the current
+    endpoint.
 
     Best effort: no directory is the normal first-run case, and a deletion
     problem must not abort an otherwise successful enable.
@@ -169,8 +311,10 @@ def get_state(server: dict) -> dict:
     entry = progress.get(server_id)
     playit_status, playit_ready = _playit_state()
 
-    host = server.get(ADDRESS_KEY)
+    plugins_dir = _plugins_dir(server)
+    host = _nether_host(server)
     raknet = _normalise_address(server.get(RAKNET_ADDRESS_KEY))
+    claim = provider_claim(plugins_dir) if plugins_dir is not None else {}
     error = entry.get("error") or server.get(ERROR_KEY)
     active = progress.is_active(server_id)
     running = _server_running(server_id)
@@ -195,7 +339,9 @@ def get_state(server: dict) -> dict:
         "address_host": host or None,
         "address": display_address(host),
         "raknet_address": raknet,
-        "addresses": bedrock_addresses(server),
+        "addresses": bedrock_addresses(server, host=host),
+        "claim_url": claim.get("claim_url"),
+        "claim_expires": claim.get("claim_expires"),
         "server_running": running,
         # Geyser's NXS client cannot recover from a rejected registration, so
         # the watchdog restarts the server a few times. Surfacing its state lets
@@ -208,15 +354,16 @@ def get_state(server: dict) -> dict:
     }
 
 
-def bedrock_addresses(server: dict) -> list[dict]:
-    """``[{type,label,address}]`` — one entry per transport once it is ready."""
+def bedrock_addresses(server: dict, *, host: Optional[str] = None) -> list[dict]:
+    """``[{type,label,address,hint}]`` — one entry per transport once it is ready."""
     entries: list[dict] = []
-    nether = display_address(server.get(ADDRESS_KEY))
+    nether = display_address(host if host is not None else server.get(ADDRESS_KEY))
     if nether:
         entries.append({
             "type": playit_tunnel.NETHERNET,
             "label": TRANSPORT_LABELS[playit_tunnel.NETHERNET],
             "address": nether,
+            "hint": TRANSPORT_HINTS[playit_tunnel.NETHERNET],
         })
     raknet = _normalise_address(server.get(RAKNET_ADDRESS_KEY))
     if raknet:
@@ -224,6 +371,7 @@ def bedrock_addresses(server: dict) -> list[dict]:
             "type": playit_tunnel.RAKNET,
             "label": TRANSPORT_LABELS[playit_tunnel.RAKNET],
             "address": raknet,
+            "hint": TRANSPORT_HINTS[playit_tunnel.RAKNET],
         })
     return entries
 
@@ -289,18 +437,15 @@ def enable(server_id: str, server: dict) -> dict:
         )
 
     old_port = _as_int(server.get(PORT_KEY))
-    old_nether_port = _as_int(server.get(NETHER_PORT_KEY))
     old_tunnels = [
         str(tunnel_id)
         for tunnel_id in (server.get(TUNNEL_KEY), server.get(RAKNET_TUNNEL_KEY))
         if tunnel_id
     ]
-    # A moved port makes the existing tunnel forward to the wrong place.
-    stale_tunnels = (
-        old_tunnels
-        if old_tunnels and (old_port != port or old_nether_port != nether_port)
-        else []
-    )
+    # Only the RakNet tunnel forwards a local port. A moved RakNet port makes it
+    # forward to the wrong place; a moved NetherNet port only affects Geyser's
+    # own listener and the config.
+    stale_tunnels = old_tunnels if old_tunnels and old_port != port else []
 
     updates = {
         STATE_FLAG: True,
@@ -391,19 +536,15 @@ def _run_enable(
 
         plugins_dir = _registry().resolve_content_path(server)
         geyser.ensure_plugins(plugins_dir, on_progress=_download_progress)
+        if ensure_secure_profile(plugins_dir):
+            logger.info(
+                "bedrock: set enforce-secure-profile=false so Bedrock players can chat"
+            )
 
         config_path = _config_path(plugins_dir)
         if not config_path.is_file():
             progress.update(sid, phase="generating_config")
             _generate_config(sid, server, config_path)
-
-        progress.update(sid, phase="creating_tunnel")
-        secret = playit_tunnel.read_agent_secret()
-        if not secret:
-            raise BedrockError(
-                "Start the playit.gg agent first: its secret is needed to create the tunnels."
-            )
-        _ensure_agent_running(sid)
 
         raknet_port = _as_int(server.get(PORT_KEY))
         nether_port = _as_int(server.get(NETHER_PORT_KEY))
@@ -412,68 +553,81 @@ def _run_enable(
                 "The server has no allocated Bedrock ports. Try again."
             )
 
-        tunnels = playit_tunnel.ensure_tunnels(
-            secret,
-            {
-                playit_tunnel.NETHERNET: nether_port,
-                playit_tunnel.RAKNET: raknet_port,
-            },
-            names={
-                playit_tunnel.NETHERNET: f"bedrock-nether-{sid}",
-                playit_tunnel.RAKNET: f"bedrock-raknet-{sid}",
-            },
-        )
-        nether = tunnels[playit_tunnel.NETHERNET]
-        raknet = tunnels[playit_tunnel.RAKNET]
-
-        # Persist the ids even when a tunnel is not ready yet, so a retry reuses
-        # it instead of creating a duplicate (playit's free tier has a limit).
-        storage.update_server(sid, {
-            TUNNEL_KEY: nether.get("tunnel_id"),
-            ADDRESS_KEY: nether.get("host"),
-            RAKNET_TUNNEL_KEY: raknet.get("tunnel_id"),
-            RAKNET_ADDRESS_KEY: raknet.get("address"),
-            ERROR_KEY: None,
-        })
-
-        if not nether.get("token"):
-            raise BedrockError(
-                "playit.gg created the NetherNet tunnel but has not issued its "
-                "signaling token yet. Try again in a moment."
+        # NetherNet registers with Warden from the config alone, so playit is
+        # only needed for the RakNet tunnel. Treat it as best effort: a missing
+        # agent or secret must not keep the modern transport down.
+        progress.update(sid, phase="creating_tunnel")
+        raknet: Optional[dict] = None
+        secret = playit_tunnel.read_agent_secret()
+        if secret:
+            try:
+                _ensure_agent_running(sid)
+                raknet = playit_tunnel.ensure_tunnels(
+                    secret,
+                    {playit_tunnel.RAKNET: raknet_port},
+                    names={playit_tunnel.RAKNET: f"bedrock-raknet-{sid}"},
+                )[playit_tunnel.RAKNET]
+            except Exception as exc:  # noqa: BLE001 - RakNet is optional
+                logger.warning(
+                    "bedrock: RakNet tunnel unavailable for %s (%s); "
+                    "NetherNet will still be set up",
+                    sid,
+                    exc,
+                )
+                raknet = None
+        else:
+            logger.info(
+                "bedrock: no playit secret for %s; skipping the RakNet tunnel",
+                sid,
             )
+
+        # A legacy NetherNet tunnel from an older build only burns a playit
+        # port now: Warden assigns the address.
+        if server.get(TUNNEL_KEY):
+            _delete_stale_tunnel(sid, str(server[TUNNEL_KEY]))
+
+        updates = {
+            TUNNEL_KEY: None,
+            ADDRESS_KEY: None,
+            ERROR_KEY: None,
+        }
+        if raknet is not None:
+            # Persist the id even when the tunnel is not ready yet, so a retry
+            # reuses it instead of creating a duplicate (free-tier port limit).
+            updates.update({
+                RAKNET_TUNNEL_KEY: raknet.get("tunnel_id"),
+                RAKNET_ADDRESS_KEY: raknet.get("address"),
+            })
+        storage.update_server(sid, updates)
 
         progress.update(sid, phase="patching_config")
-        # Geyser only re-registers with playit's signaling service when its
-        # cached provider state is gone — otherwise it keeps announcing the
-        # address of a previous tunnel. The state is keyed by endpoint, not by
-        # token, so a *new* tunnel still needs it cleared. When the token did
-        # not change we keep the cache: every fresh registration counts against
-        # playit's rate limit, and a 429 at startup makes Geyser give up on
-        # NetherNet for the whole run.
-        previous_token = None
+        # Geyser reuses a cached registration for the same endpoint, which is
+        # what keeps an anonymous Warden instance's address stable. Only clear
+        # it when the provider or mode actually changed, so migrating away from
+        # playit's NXS registers fresh while a re-enable keeps the same host.
+        previous_endpoint = previous_mode = None
         if config_path.is_file():
-            previous_token = config_patch.read_value(
-                config_path, "bedrock.signaling.nxs.token"
+            previous_endpoint = config_patch.read_value(
+                config_path, "bedrock.signaling.nxs.endpoint"
             )
-        if previous_token != str(nether["token"]):
+            previous_mode = config_patch.read_value(
+                config_path, "bedrock.signaling.mode"
+            )
+        if (
+            previous_endpoint != config_patch.SIGNALING_ENDPOINT
+            or previous_mode != "nxs"
+        ):
             _clear_provider_state(plugins_dir)
         config_patch.patch_geyser_config(
             config_path,
-            token=str(nether["token"]),
             raknet_port=raknet_port,
             nether_port=nether_port,
         )
 
-        missing = [
-            TRANSPORT_LABELS[tunnel_type]
-            for tunnel_type, result in tunnels.items()
-            if not result.get("ready")
-        ]
-        if missing:
+        if raknet is not None and not raknet.get("ready"):
             raise BedrockError(
-                "playit.gg has not published the "
-                + " and ".join(missing)
-                + " address yet. The tunnels are ready — try again in a moment."
+                "playit.gg has not published the RakNet address yet. "
+                "NetherNet is ready — try again in a moment."
             )
 
         state = get_state(storage.get_server(sid) or server)

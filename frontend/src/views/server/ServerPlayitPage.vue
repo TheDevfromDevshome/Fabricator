@@ -120,8 +120,9 @@ async function copyAddress() {
 }
 
 // ─── Section C — Bedrock crossplay addresses (Geyser) ──────────────────────
-// NetherNet and RakNet are separate tunnels, so both get their own row. The
-// snackbar-style "Copied!" is tracked per transport.
+// NetherNet comes from Warden, RakNet from a playit tunnel, so both get their
+// own row with its version range. The snackbar-style "Copied!" is tracked per
+// transport.
 const copiedBedrock = ref('')
 let _bedrockCopyTimeout = null
 async function copyBedrockAddress(type, address) {
@@ -341,7 +342,10 @@ onUnmounted(() => {
           class="pb-bedrock__row"
         >
           <span class="pb-bedrock__label">{{ entry.label }}</span>
-          <span class="pb-addr" :title="entry.address">{{ entry.address }}</span>
+          <span class="pb-bedrock__main">
+            <span class="pb-addr" :title="entry.address">{{ entry.address }}</span>
+            <span v-if="entry.hint" class="pb-bedrock__hint">{{ entry.hint }}</span>
+          </span>
           <button
             class="pb-bedrock__copy"
             :class="{ 'pb-bedrock__copy--confirmed': copiedBedrock === entry.type }"
@@ -353,6 +357,15 @@ onUnmounted(() => {
         <p class="pb-hint">{{ $t('playit.bedrockHint') }}</p>
         <p v-if="bedrock.netherWarning" class="pb-hint pb-hint--warn">
           {{ bedrock.netherWarning }}
+        </p>
+        <p v-if="bedrock.claimUrl" class="pb-hint">
+          <a
+            class="pb-bedrock__claim"
+            :href="bedrock.claimUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            :title="$t('properties.bedrock.claimLinkHint', { date: bedrock.claimExpires || '—' })"
+          >{{ $t('properties.bedrock.claimLink') }}</a>
         </p>
       </div>
     </Panel>
@@ -765,6 +778,28 @@ onUnmounted(() => {
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+.pb-bedrock__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.pb-bedrock__hint {
+  font-size: var(--text-xs);
+  color: var(--text-disabled);
+}
+
+.pb-bedrock__claim {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.pb-bedrock__claim:hover {
+  text-decoration: none;
 }
 
 .pb-bedrock__copy {

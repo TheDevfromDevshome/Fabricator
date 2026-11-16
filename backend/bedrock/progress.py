@@ -10,7 +10,7 @@ Phase vocabulary:
     starting          — worker thread spawned
     downloading       — Geyser/Floodgate artefacts being fetched
     generating_config — server started once so Geyser can emit config.yml
-    creating_tunnel   — playit NetherNet tunnel being created / token awaited
+    creating_tunnel   — playit RakNet tunnel being created / address awaited
     patching_config   — Geyser config.yml being rewritten
     deleting_tunnel   — crossplay disabled; tunnel cleanup in flight
     done              — setup/teardown completed
