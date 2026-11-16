@@ -20,15 +20,20 @@ The fork tracks upstream `main` and adds:
   * Bedrock/Geyser crossplay on top of Java servers (backend/bedrock/):
       - one-click install of GeyserMC and Floodgate into a Java server's
         plugins directory,
-      - automatic playit.gg provisioning of two UDP tunnels per server —
-        NetherNet and RakNet — through the playit.gg API, so Bedrock clients
-        can join either way without port-forwarding,
+      - NetherNet registration with Warden (agent.warden.cloud), Geyser's own
+        free signaling service: no token, no registration rate limit, a stable
+        <name>.wdn.gg address, and the optional claim link shown in the panel,
+      - automatic playit.gg provisioning of one RakNet UDP tunnel per server,
+        so the classic transport also works without port-forwarding,
       - patching of Geyser's config.yml (both transports, per-transport ports,
-        NetherNet signaling token, Floodgate auth, integrated pack off because
-        playit's relay cannot carry the in-session pack transfer),
+        Warden endpoint, Floodgate auth, integrated pack off because a relay
+        cannot reliably carry the in-session pack transfer),
+      - enforce-secure-profile=false in server.properties so Floodgate/Bedrock
+        players can use chat,
       - a log watchdog that recognises a rejected NetherNet registration and
         restarts the server a bounded number of times (backend/bedrock/watchdog.py),
-      - panel UI to enable/disable crossplay and show both resulting addresses
+      - panel UI to enable/disable crossplay and show both resulting addresses,
+        their Bedrock version ranges and the Warden claim link
         (frontend/src/views/server/*, frontend/src/stores/bedrock.js,
         frontend/src/api/bedrock.js).
   * Self-updater and release tooling pointed at this fork
