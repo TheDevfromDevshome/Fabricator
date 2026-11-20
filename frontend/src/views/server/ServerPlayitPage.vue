@@ -370,6 +370,16 @@ onUnmounted(() => {
       </div>
     </Panel>
 
+    <!-- Joining problems are usually one of four settings, not a mystery:
+         route players to the check instead of guessing in support threads. -->
+    <RouterLink
+      v-if="store.server?.id && (bedrock.supported || bedrock.enabled)"
+      class="pa-dashlink"
+      :to="{ name: 'ServerDiagnostics', params: { id: store.server.id } }"
+    >
+      {{ $t('properties.bedrock.checkLink') }}
+    </RouterLink>
+
     <ConfirmModal
       :show="confirmConfig !== null"
       :title="confirmConfig?.title || ''"

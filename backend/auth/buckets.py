@@ -122,6 +122,8 @@ _NEVER = [
     # whole crossplay surface stays one bucket.
     ("GET", "/api/servers/<server_id>/bedrock"),
     ("GET", "/api/servers/<server_id>/bedrock/progress"),
+    ("GET", "/api/servers/<server_id>/bedrock/diagnostics"),
+    ("POST", "/api/servers/<server_id>/bedrock/diagnostics/fix"),
     ("POST", "/api/servers/<server_id>/bedrock/enable"),
     ("POST", "/api/servers/<server_id>/bedrock/disable"),
     # backups: exfil / file-overwrite / destructive (snapshot delete included)

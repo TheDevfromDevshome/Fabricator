@@ -17,6 +17,15 @@ export function getBedrockProgress(serverId) {
   return get(`/api/servers/${serverId}/bedrock/progress`)
 }
 
+/** Health checks with plain-language explanations and safe fix ids. */
+export function getBedrockDiagnostics(serverId) {
+  return get(`/api/servers/${serverId}/bedrock/diagnostics`)
+}
+
+export function fixBedrockIssue(serverId, fixId) {
+  return post(`/api/servers/${serverId}/bedrock/diagnostics/fix`, { fix_id: fixId })
+}
+
 export function enableBedrock(serverId) {
   return post(`/api/servers/${serverId}/bedrock/enable`)
 }
