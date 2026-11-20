@@ -1,4 +1,4 @@
-/* Global Styles for Blockbastion
+/* Global Styles for Fabricator
  *
  * Cascade order (single source of truth):
  *   1. style.css  — bare-minimum font-stack + body background fallback.
@@ -212,4 +212,132 @@ textarea::placeholder {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
+}
+
+/* ---------------------------------------------------------------------------
+ * Classic skin — Settings → Display → Interface design
+ *
+ * The modern skin is the default. Selecting "Classic" only sets
+ * `<html data-design="classic">`; these rules restore the upstream palette and
+ * component details without duplicating the whole stylesheet. Selectors carry
+ * an extra attribute so they outrank the scoped component styles that paint
+ * the modern look. Tokens do most of the work; the few remaining literals below
+ * are the exact values upstream used before the reskin.
+ * ------------------------------------------------------------------------- */
+:root[data-design='classic'] {
+  --bg-primary: #0f0f0f;
+  --bg-secondary: #141414;
+  --bg-tertiary: #1a1a1a;
+  --bg-elevated: #1a1a1a;
+
+  --text-primary: #f1f1f1;
+  --text-secondary: #d4d4d4;
+  --text-muted: #888888;
+  --text-disabled: #555555;
+
+  --border-color: #1e1e1e;
+  --border-hover: #f97316;
+
+  --primary: #f97316;
+  --primary-dark: #ea6d0e;
+  --primary-soft: rgba(249, 115, 22, 0.12);
+  --primary-ring: rgba(249, 115, 22, 0.35);
+  --secondary-hover: #252525;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+}
+
+html[data-design='classic'] body {
+  background: var(--bg-primary);
+  background-attachment: initial;
+}
+
+/* Sidebar */
+html[data-design='classic'] .app-sidebar {
+  background: var(--bg-secondary);
+}
+
+html[data-design='classic'] .app-sidebar__brand {
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+
+html[data-design='classic'] .app-sidebar__no-server-chip {
+  background: #181818;
+  border-color: #272727;
+  color: #333;
+}
+
+html[data-design='classic'] .app-sidebar__nav-item {
+  position: static;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+html[data-design='classic'] .app-sidebar__nav-item:hover,
+html[data-design='classic'] .app-sidebar__nav-item.is-active {
+  background: var(--bg-tertiary);
+  box-shadow: none;
+}
+
+html[data-design='classic'] .app-sidebar__nav-item--ghost,
+html[data-design='classic'] .app-sidebar__nav-item--ghost:hover {
+  color: #2a2a2a;
+}
+
+html[data-design='classic'] .app-sidebar__update-pill {
+  background: #181818;
+  border-radius: 6px;
+  color: inherit;
+}
+
+html[data-design='classic'] .app-sidebar__update-pill:hover {
+  border-color: #2a2a2a;
+}
+
+html[data-design='classic'] .app-sidebar__update-text {
+  color: #3a3a3a;
+}
+
+html[data-design='classic'] .app-sidebar__update-ver {
+  color: #2e2e2e;
+}
+
+/* Topbar */
+html[data-design='classic'] .app-topbar {
+  background: transparent;
+  backdrop-filter: none;
+}
+
+html[data-design='classic'] .app-topbar__title {
+  font-weight: 600;
+  letter-spacing: normal;
+}
+
+/* Highlighted rows and pills in content pages */
+html[data-design='classic'] .toast-action:hover,
+html[data-design='classic'] .players-page__offline-banner,
+html[data-design='classic'] .filter-pill--active,
+html[data-design='classic'] .role-chip--op.role-chip--on,
+html[data-design='classic'] .console-page__icon-btn.is-active {
+  background: rgba(249, 115, 22, 0.12);
+  border-color: rgba(249, 115, 22, 0.35);
+}
+
+html[data-design='classic'] .players-page__offline-banner {
+  border-color: rgba(249, 115, 22, 0.3);
+}
+
+/* CodeMirror highlights (its theme is injected at runtime, not scoped) */
+html[data-design='classic'] .cm-activeLine {
+  background-color: rgba(249, 115, 22, 0.06);
+}
+
+html[data-design='classic'] .cm-searchMatch {
+  background-color: rgba(249, 115, 22, 0.25);
+}
+
+html[data-design='classic'] .cm-searchMatch.cm-searchMatch-selected {
+  background-color: rgba(249, 115, 22, 0.5);
 }

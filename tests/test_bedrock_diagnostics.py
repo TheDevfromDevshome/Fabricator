@@ -79,7 +79,7 @@ def test_connection_checks_and_wsl_nat_are_explained(monkeypatch, tmp_path):
     assert report["issues"] >= 4
 
 
-def test_mirrored_wsl_reports_healthy_network(monkeypatch, tmp_path):
+def test_mirrored_wsl_explains_the_udp_caveat(monkeypatch, tmp_path):
     _wire(monkeypatch, tmp_path, _state(), wsl=True, ips=["192.168.178.59"])
     (tmp_path / "server.properties").write_text(
         "enforce-secure-profile=false\n", encoding="utf-8"
@@ -88,7 +88,8 @@ def test_mirrored_wsl_reports_healthy_network(monkeypatch, tmp_path):
     report = diagnostics.collect({"id": "srv_1"})
     check = next(entry for entry in report["checks"] if entry["id"] == "wsl_network")
 
-    assert check["status"] == "ok"
+    assert check["status"] == "info"
+    assert "RakNet" in check["detail"]
     assert report["healthy"] is True
 
 

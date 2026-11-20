@@ -207,9 +207,11 @@ def collect(server: dict) -> dict:
             ))
         else:
             checks.append(_check(
-                "wsl_network", OK,
-                "WSL is in mirrored mode and has a LAN address, so a phone on "
-                "the same WLAN can reach the NetherNet port directly.",
+                "wsl_network", INFO,
+                "WSL is in mirrored mode and has a LAN address. Some Windows "
+                "builds still do not forward inbound UDP to WSL: if a "
+                "NetherNet join stalls, use the RakNet address instead — the "
+                "tunnel works from any network.",
                 title="WSL networking",
             ))
 

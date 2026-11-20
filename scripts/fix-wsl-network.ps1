@@ -18,6 +18,21 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 $vmCreatorId = '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
 Set-NetFirewallHyperVVMSetting -Name $vmCreatorId -DefaultInboundAction Allow
 
-Write-Host 'Hyper-V firewall now allows inbound connections to WSL.'
+# Geyser needs both Bedrock transports. The default-allow above covers TCP;
+# add an explicit UDP rule for the two game ports.
+$existing = Get-NetFirewallHyperVRule -ErrorAction SilentlyContinue |
+  Where-Object Name -eq 'Fabricator Bedrock UDP'
+if ($existing) { Remove-NetFirewallHyperVRule -InputObject $existing }
+New-NetFirewallHyperVRule `
+  -Name 'Fabricator Bedrock UDP' `
+  -DisplayName 'Fabricator Bedrock (WSL UDP 19132/19133)' `
+  -Direction Inbound `
+  -VMCreatorId $vmCreatorId `
+  -Protocol UDP `
+  -LocalPorts 19132,19133 `
+  -Action Allow `
+  -Enabled True | Out-Null
+
+Write-Host 'Hyper-V firewall now allows inbound connections to WSL (incl. Bedrock UDP).'
 Write-Host 'Restart WSL once with: wsl --shutdown'
 Write-Host 'Then reopen http://127.0.0.1:5000.'

@@ -18,7 +18,9 @@ The check covers:
 - **WSL networking** — Warden only *signals*; it does not relay game traffic.
   In NAT mode the advertised candidate is a private `172.x` address a phone on
   the WLAN cannot dial. Mirrored networking (`networkingMode=mirrored`) gives
-  the VM the host's LAN IP.
+  the VM the host's LAN IP, but some Windows builds do not forward inbound UDP
+  into WSL even then. If a NetherNet join reaches WebRTC and then times out,
+  use the RakNet address — that tunnel works from any network.
 
 ## WSL mirrored mode and the panel
 
