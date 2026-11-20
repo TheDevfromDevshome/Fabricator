@@ -30,7 +30,7 @@ async function load() {
   try {
     report.value = await getBedrockDiagnostics(store.server.id)
   } catch (err) {
-    error.value = err?.message || t('server.diagnostics.unknown')
+    error.value = err?.message || t('properties.diagnostics.unknown')
   } finally {
     loading.value = false
   }
@@ -47,7 +47,7 @@ async function applyFix(fix) {
   } catch (err) {
     fixResult.value = {
       success: false,
-      message: err?.message || t('server.diagnostics.failed'),
+      message: err?.message || t('properties.diagnostics.failed'),
     }
   } finally {
     busyFix.value = ''
@@ -55,7 +55,7 @@ async function applyFix(fix) {
 }
 
 function statusLabel(status) {
-  return t(`server.diagnostics.status.${status}`)
+  return t(`properties.diagnostics.status.${status}`)
 }
 
 onMounted(load)
@@ -67,14 +67,14 @@ watch(() => store.server?.id, load)
     <Panel>
       <template #action>
         <AppButton variant="ghost" size="sm" :loading="loading" :disabled="!hasServer" @click="load">
-          {{ $t('server.diagnostics.refresh') }}
+          {{ $t('properties.diagnostics.refresh') }}
         </AppButton>
       </template>
 
-      <h2 class="dg-title">{{ $t('server.diagnostics.title') }}</h2>
-      <p class="dg-subtitle">{{ $t('server.diagnostics.subtitle') }}</p>
+      <h2 class="dg-title">{{ $t('properties.diagnostics.title') }}</h2>
+      <p class="dg-subtitle">{{ $t('properties.diagnostics.subtitle') }}</p>
 
-      <div v-if="loading && !report" class="dg-state">{{ $t('server.diagnostics.checking') }}</div>
+      <div v-if="loading && !report" class="dg-state">{{ $t('properties.diagnostics.checking') }}</div>
       <div v-else-if="error" class="dg-state dg-state--error" role="alert">{{ error }}</div>
 
       <template v-else-if="report">
@@ -83,9 +83,9 @@ watch(() => store.server?.id, load)
           :class="report.healthy ? 'dg-summary--ok' : 'dg-summary--warn'"
           role="status"
         >
-          <strong v-if="report.healthy">{{ $t('server.diagnostics.healthy') }}</strong>
-          <strong v-else>{{ $t('server.diagnostics.issues', { count: report.issues }) }}</strong>
-          <span v-if="report.server_running">{{ $t('server.diagnostics.runningHint') }}</span>
+          <strong v-if="report.healthy">{{ $t('properties.diagnostics.healthy') }}</strong>
+          <strong v-else>{{ $t('properties.diagnostics.issues', { count: report.issues }) }}</strong>
+          <span v-if="report.server_running">{{ $t('properties.diagnostics.runningHint') }}</span>
         </div>
 
         <ul class="dg-checks">
@@ -107,7 +107,7 @@ watch(() => store.server?.id, load)
               :loading="busyFix === check.fix.id"
               @click="applyFix(check.fix)"
             >
-              {{ check.fix.id === 'network' ? $t('server.diagnostics.showFix') : $t('server.diagnostics.fix') }}
+              {{ check.fix.id === 'network' ? $t('properties.diagnostics.showFix') : $t('properties.diagnostics.fix') }}
               — {{ check.fix.label }}
             </AppButton>
           </li>
@@ -119,14 +119,14 @@ watch(() => store.server?.id, load)
             <pre class="dg-command">Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow</pre>
           </template>
           <p v-else-if="fixResult.success">
-            {{ fixResult.changed ? $t('server.diagnostics.applied') : $t('server.diagnostics.fixed') }}
+            {{ fixResult.changed ? $t('properties.diagnostics.applied') : $t('properties.diagnostics.fixed') }}
             {{ fixResult.message }}
           </p>
-          <p v-else>{{ fixResult.message || $t('server.diagnostics.failed') }}</p>
+          <p v-else>{{ fixResult.message || $t('properties.diagnostics.failed') }}</p>
         </div>
 
-        <p class="dg-foot">{{ $t('server.diagnostics.restartHint') }}</p>
-        <p class="dg-foot">{{ $t('server.diagnostics.joinHelp') }}</p>
+        <p class="dg-foot">{{ $t('properties.diagnostics.restartHint') }}</p>
+        <p class="dg-foot">{{ $t('properties.diagnostics.joinHelp') }}</p>
       </template>
     </Panel>
   </div>
