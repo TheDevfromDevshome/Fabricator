@@ -49,9 +49,10 @@ _ENABLE_VALUES: tuple[tuple[str, object, bool], ...] = (
     ("bedrock.signaling.stun-discovery", True, False),
     ("bedrock.signaling.nxs.endpoint", SIGNALING_ENDPOINT, False),
     # Connection checks make Geyser talk to the provider every few seconds.
-    # Warden's 10s heartbeat is not metered, but the checks are needless load
-    # here and Warden cannot verify a NATed host anyway.
-    ("advanced.nxs.connection-checks", False, False),
+    # Warden's 10s heartbeat is not metered, and the checks are what populate
+    # the instance's reachability/status in the Warden panel. Keep them on so
+    # the panel shows live information about the NetherNet listener.
+    ("advanced.nxs.connection-checks", True, False),
     ("advanced.nxs.assisted-joins", True, False),
     # Keep the registration on shutdown. Warden assigns an anonymous instance a
     # <name>.wdn.gg host and Geyser caches it in provider-state; deregistering

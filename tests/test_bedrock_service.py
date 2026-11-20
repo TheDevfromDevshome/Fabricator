@@ -165,7 +165,7 @@ def test_get_state_lists_both_bedrock_addresses(monkeypatch):
     assert [a["type"] for a in state["addresses"]] == ["nethernet", "minecraft-bedrock"]
     assert [a["label"] for a in state["addresses"]] == ["NetherNet", "RakNet"]
     assert state["addresses"][0]["hint"].startswith("Bedrock 26.50")
-    assert state["addresses"][1]["hint"] == "Every Bedrock version"
+    assert state["addresses"][1]["hint"] == "Bedrock 26.40 and older"
     assert state["nether_port"] == 19141
     assert state["bedrock_port"] == 19140
 

@@ -59,7 +59,7 @@ def test_patch_writes_every_bedrock_value(tmp_path):
     )
     assert config_patch.SIGNALING_ENDPOINT == "https://agent.warden.cloud"
     assert config_patch.read_value(path, "bedrock.signaling.nxs.token") == ""
-    assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "false"
+    assert config_patch.read_value(path, "advanced.nxs.connection-checks") == "true"
     assert config_patch.read_value(path, "advanced.nxs.assisted-joins") == "true"
     assert config_patch.read_value(path, "advanced.nxs.deregister-on-shutdown") == "false"
     # The integrated pack stalls NetherNet sessions behind a relay.

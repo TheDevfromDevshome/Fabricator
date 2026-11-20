@@ -70,11 +70,12 @@ TRANSPORT_LABELS = {
 
 # Which Bedrock clients each transport serves, taken from Geyser's own docs:
 # NetherNet is fully supported from 26.50 and still connects on 26.40; RakNet is
-# the classic UDP transport every client understands. The UI shows this next to
-# each address so a player can pick the right one without reading release notes.
+# the classic UDP transport for 26.40 and older. Newer clients (26.50+) switched
+# to NetherNet and no longer dial RakNet. The UI shows this next to each address
+# so a player can pick the right one without reading release notes.
 TRANSPORT_HINTS = {
     playit_tunnel.NETHERNET: "Bedrock 26.50+ (26.40+ may work)",
-    playit_tunnel.RAKNET: "Every Bedrock version",
+    playit_tunnel.RAKNET: "Bedrock 26.40 and older",
 }
 
 _CONFIG_TIMEOUT = 240.0

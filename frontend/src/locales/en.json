@@ -71,7 +71,7 @@
     "files": "Files",
     "backups": "Backups",
     "schedules": "Schedules",
-    "playit": "playit.gg",
+    "tunnel": "Tunnel",
     "properties": "Properties",
     "settings": "Settings"
   },
@@ -510,7 +510,7 @@
     "bedrockTransport": "Bedrock ({transport})",
     "copyBedrockAddress": "Copy Bedrock address",
     "noteWithTunnel": "Local works on your own network; public works from anywhere.",
-    "noteLocalOnly": "Reachable on your network. For access from outside it, set up a tunnel on the playit.gg tab or forward the port on your router."
+    "noteLocalOnly": "Reachable on your network. For access from outside it, set up a tunnel on the Tunnel tab or forward the port on your router."
   },
   "console": {
     "levelFilter": "Console filter",
@@ -1167,7 +1167,7 @@
       "error": "Resolve the tunnel agent error above.",
       "default": "Enable the tunnel agent above to expose this server."
     },
-    "agentTitle": "playit.gg tunnel agent",
+    "agentTitle": "Tunnel agent",
     "openDashboard": "Open the playit.gg dashboard (opens in a new tab)",
     "dashboard": "Dashboard",
     "unsupported": "playit.gg isn't available on this platform.",
@@ -1199,7 +1199,7 @@
     "bedrockTitle": "This server's Bedrock address",
     "bedrockOff": "Bedrock crossplay is off. Turn it on under the server's settings to let Bedrock players join.",
     "bedrockWaiting": "Crossplay is on. The NetherNet address appears after the server registers with Warden; the RakNet address once the playit.gg tunnel is ready.",
-    "bedrockHint": "Use NetherNet on Bedrock 26.50+ (26.40+ may work) and RakNet on older clients. Each address below shows its version range."
+    "bedrockHint": "Use NetherNet on Bedrock 26.50+ (26.40+ may work) and RakNet on Bedrock 26.40 and older. Each address below shows its version range."
   },
   "java": {
     "title": "Java",
